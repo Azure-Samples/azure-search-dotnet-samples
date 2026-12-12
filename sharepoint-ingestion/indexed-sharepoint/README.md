@@ -29,9 +29,9 @@ The sample uses .NET 8, `Azure.Search.Documents` 12.1.0, and the stable Search A
    dotnet run -- --cleanup
    ```
 
-1. Verify that the program reports a positive chunk count with no failed items, confirms the generated ACL and source-context mappings, reports at least one retrieve reference, and receives content from `knowledge_base_retrieve` on the MCP endpoint. By default, the program prints counts rather than SharePoint content. Add `--show-content` to inspect the answer and MCP tool output in a private terminal.
+1. Verify that the program reports no failed items, confirms the generated ACL and source-context mappings, and finds at least one searchable chunk for the signed-in user. Then check that retrieve returns at least one reference and `knowledge_base_retrieve` on the MCP endpoint returns content. The program doesn't display SharePoint content by default. Add `--show-content` to inspect the answer and MCP tool output in a private terminal.
 
-A positive run verifies the configured permission fields and retrieval for the signed-in test user. It doesn't prove that a different user is denied access. If ingestion fails or times out, inspect synchronization status and the generated indexer's execution history before rerunning with unused resource names. If retrieval returns no references, check that the question matches indexed content and that the caller has access to it in SharePoint.
+A positive run verifies the configured permission fields and retrieval for the signed-in test user. It doesn't prove that a different user is denied access. If ingestion fails or times out, inspect synchronization status and the generated indexer's execution history before rerunning with unused resource names. If no chunk becomes searchable within two minutes, check the indexer history, the library's supported files, and the signed-in user's SharePoint access. If retrieval returns no references, check that the question matches content the user can access.
 
 ## Sample sources
 

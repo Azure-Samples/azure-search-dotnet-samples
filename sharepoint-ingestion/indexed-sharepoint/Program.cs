@@ -7,6 +7,7 @@ using Azure.Search.Documents.Indexes;
 using Azure.Search.Documents.Indexes.Models;
 using Azure.Search.Documents.KnowledgeBases;
 using Azure.Search.Documents.KnowledgeBases.Models;
+using Azure.Search.Documents.Models;
 using dotenv.net;
 using ModelContextProtocol.Client;
 
@@ -120,9 +121,15 @@ static async Task RunAsync(bool cleanup, bool showContent, CancellationToken can
         if (run.Warnings.Count > 0)
             Console.WriteLine($"Indexer reported {run.Warnings.Count} warning(s). Inspect indexer history for details.");
 
-        await VerifyAclConfigurationAsync(indexes, indexers, resources, app, federation, cancellationToken);
-        long chunks = await WaitForDocumentsAsync(indexes, indexName, cancellationToken);
-        Console.WriteLine($"Indexed {chunks} chunks with no failed items. Verified user/group ACLs and SharePoint source context in the generated configuration.");
+        var index = (await indexes.GetIndexAsync(indexName, cancellationToken)).Value;
+        await VerifyAclConfigurationAsync(index, indexers, resources, app, federation, cancellationToken);
+        Console.WriteLine("Ingestion completed with no failed items. Verified user/group ACLs and SharePoint source context in the generated configuration.");
+
+        var search = new SearchClient(endpoint, indexName, credential, options);
+        string keyField = index.Fields.Single(field => field.IsKey == true).Name;
+        string querySourceToken = await GetUserTokenAsync(credential, scope, tenant, cancellationToken);
+        await WaitForSearchableChunkAsync(search, keyField, querySourceToken, cancellationToken);
+        Console.WriteLine("Verified that the signed-in user can query at least one indexed chunk.");
 
         await indexes.CreateKnowledgeBaseAsync(knowledgeBase, cancellationToken);
         baseCreated = true;
@@ -198,27 +205,38 @@ static async Task<bool> WaitForIngestionAsync(SearchIndexClient indexes, string 
     throw new TimeoutException($"Ingestion for '{name}' did not finish within 30 minutes.");
 }
 
-static async Task<long> WaitForDocumentsAsync(SearchIndexClient indexes, string name, CancellationToken cancellationToken)
+static async Task WaitForSearchableChunkAsync(SearchClient search, string keyField, string querySourceToken,
+    CancellationToken cancellationToken)
 {
-    var elapsed = System.Diagnostics.Stopwatch.StartNew();
-    while (elapsed.Elapsed < TimeSpan.FromMinutes(2))
+    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+    timeout.CancelAfter(TimeSpan.FromMinutes(2));
+    var options = new SearchOptions { Size = 1, Select = { keyField } };
+    try
     {
-        long count = (await indexes.GetIndexStatisticsAsync(name, cancellationToken)).Value.DocumentCount;
-        if (count > 0)
-            return count;
-        await Task.Delay(TimeSpan.FromSeconds(5), cancellationToken);
+        // Statistics can lag ingestion; check query visibility with the same permissions as retrieval.
+        while (true)
+        {
+            var result = await search.SearchAsync<SearchDocument>("*", querySourceToken, options: options,
+                cancellationToken: timeout.Token);
+            await foreach (var _ in result.Value.GetResultsAsync().WithCancellation(timeout.Token))
+                return;
+            await Task.Delay(TimeSpan.FromSeconds(5), timeout.Token);
+        }
     }
-    throw new InvalidOperationException("The generated index is empty. Check the default document library and supported file types.");
+    catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && timeout.IsCancellationRequested)
+    {
+        throw new TimeoutException("No indexed chunk became searchable for the signed-in user within two minutes. " +
+            "Check the indexer history, supported files, and the user's SharePoint access.");
+    }
 }
 
-static async Task VerifyAclConfigurationAsync(SearchIndexClient indexes, SearchIndexerClient indexers,
+static async Task VerifyAclConfigurationAsync(SearchIndex index, SearchIndexerClient indexers,
     IReadOnlyDictionary<string, string> resources, Guid app, Guid federation, CancellationToken cancellationToken)
 {
     var dataSource = (await indexers.GetDataSourceConnectionAsync(GeneratedResource(resources, "datasource"), cancellationToken)).Value;
     if (!dataSource.IndexerPermissionOptions.Select(value => value.ToString()).ToHashSet().SetEquals(["userIds", "groupIds"]))
         throw new InvalidOperationException("The generated data source is missing the requested user/group permissions.");
 
-    var index = (await indexes.GetIndexAsync(GeneratedResource(resources, "index"), cancellationToken)).Value;
     var userField = index.Fields.SingleOrDefault(field => field.PermissionFilter == PermissionFilter.UserIds);
     var groupField = index.Fields.SingleOrDefault(field => field.PermissionFilter == PermissionFilter.GroupIds);
     var sites = index.Fields.Where(field => field.SharepointSiteUrl == true).ToArray();
