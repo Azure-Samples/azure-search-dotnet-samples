@@ -111,7 +111,7 @@ dotnet publish .\Function\SharePointPush.Function.csproj -c Release
 dotnet run --project .\Tests\SharePointPush.OfflineTests.csproj -c Release
 ```
 
-Expected: successful builds and `21/21 offline tests passed.` The tests exercise ACL rejection, Unicode/token limits, paginated enumeration, delta expiration, exact 12-hour refresh timing, library changes, full rebuilds, batching, partial-upload rollback, checkpoint failures, ETag/grant changes, download credential isolation, and enrichment response validation.
+Expected: successful builds and `22/22 offline tests passed.` The tests exercise ACL rejection, Unicode/token limits, paginated enumeration, delta expiration, exact 12-hour refresh timing, library changes, full rebuilds, batching, partial-upload rollback, checkpoint failures, ETag/grant changes, download credential isolation, stalled-response deadlines, and enrichment response validation.
 
 The `cl100k_base` vocabulary is bundled in a NuGet package, so tokenization doesn't need a runtime vocabulary download.
 

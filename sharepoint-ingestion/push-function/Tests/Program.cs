@@ -22,6 +22,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("Permanent skips permit checkpoint advancement", PermanentSkip),
     ("200 MiB metadata boundary is inclusive", SizeLimit),
     ("Preauthenticated redirects never carry Graph credentials", Download),
+    ("Stalled JSON and download bodies hit a finite deadline", StalledBodies),
     ("Embedding response indices and dimensions are validated", Embeddings),
     ("Content Understanding warnings and polling origin are checked", Extraction),
     ("Malformed and cross-scope checkpoints fail before writes", InvalidCheckpoint),
@@ -345,6 +346,29 @@ static async Task Download()
         return Task.FromResult<HttpResponseMessage?>(response);
     };
     await Assert.ThrowsAsync<InvalidOperationException>(() => world.Api.DownloadAsync(file, default));
+}
+
+static async Task StalledBodies()
+{
+    var stalled = new Handler(request => Task.FromResult(request.RequestUri!.Host == "tenant.sharepoint.com"
+        ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new StalledStream()) }
+        : request.RequestUri.AbsolutePath.EndsWith("/content", StringComparison.Ordinal)
+            ? new HttpResponseMessage(HttpStatusCode.Found) { Headers = { Location = new("https://tenant.sharepoint.com/download") } }
+            : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new StalledStream()) }));
+    using var http = new HttpClient(stalled) { Timeout = TimeSpan.FromMilliseconds(200) };
+    var api = new SourceApi(http, World.Settings, new Credential("direct"), new Credential("reader"));
+    var guard = TimeSpan.FromSeconds(10);
+    // OperationCanceledException without caller cancellation is recorded as a per-file timeout.
+    await Assert.ThrowsAsync<OperationCanceledException>(() => api.EmbedAsync(["text"], default).WaitAsync(guard));
+    await Assert.ThrowsAsync<OperationCanceledException>(() => api.DrivesAsync(default).WaitAsync(guard));
+    var file = new SourceFile($"{World.Graph}/drives/d1/items/f1", "/f1.pdf", "v1");
+    // Without HttpClient.Timeout, only the download deadline can end a stalled streamed body.
+    using var unbounded = new HttpClient(stalled) { Timeout = Timeout.InfiniteTimeSpan };
+    var downloads = new SourceApi(unbounded, World.Settings, new Credential("direct"), new Credential("reader"))
+    {
+        DownloadTimeout = TimeSpan.FromMilliseconds(200)
+    };
+    await Assert.ThrowsAsync<OperationCanceledException>(() => downloads.DownloadAsync(file, default).WaitAsync(guard));
 }
 
 static async Task Embeddings()

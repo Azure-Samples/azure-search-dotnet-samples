@@ -19,6 +19,9 @@ public sealed class SourceApi(HttpClient http, Settings settings, TokenCredentia
     private const string GraphScope = "https://graph.microsoft.com/.default";
     private const string AiScope = "https://cognitiveservices.azure.com/.default";
 
+    // HttpClient.Timeout stops at response headers for streamed bodies, so downloads get their own end-to-end deadline.
+    public TimeSpan DownloadTimeout { get; init; } = TimeSpan.FromMinutes(10);
+
     public async Task<JsonObject[]> DrivesAsync(CancellationToken ct)
     {
         string address = settings.Site.Host + (settings.Site.AbsolutePath == "/" ? "" : ":" + settings.Site.AbsolutePath.TrimEnd('/'));
@@ -106,9 +109,13 @@ public sealed class SourceApi(HttpClient http, Settings settings, TokenCredentia
         return (item, grants);
     }
 
-    public async Task<byte[]> DownloadAsync(SourceFile file, CancellationToken ct)
+    public async Task<byte[]> DownloadAsync(SourceFile file, CancellationToken cancellation)
     {
-        using var response = await SendAsync(HttpMethod.Get, new($"{file.ItemUrl}/content"), reader, GraphScope, ct, allowRedirect: true);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        deadline.CancelAfter(DownloadTimeout);
+        var ct = deadline.Token;
+        using var response = await SendAsync(HttpMethod.Get, new($"{file.ItemUrl}/content"), reader, GraphScope, ct,
+            allowRedirect: true, stream: true);
         if (response.StatusCode != HttpStatusCode.Found) return await ReadLimitedAsync(response, ct);
         var target = response.Headers.Location;
         if (target is null || !target.IsAbsoluteUri || target.Scheme != "https" || !target.IsDefaultPort ||
@@ -210,12 +217,15 @@ public sealed class SourceApi(HttpClient http, Settings settings, TokenCredentia
     }
 
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, Uri url, TokenCredential credential,
-        string scope, CancellationToken ct, HttpContent? content = null, bool allowRedirect = false, bool allowGone = false)
+        string scope, CancellationToken ct, HttpContent? content = null, bool allowRedirect = false, bool allowGone = false,
+        bool stream = false)
     {
         using var request = new HttpRequestMessage(method, url) { Content = content };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer",
             (await credential.GetTokenAsync(new TokenRequestContext([scope]), ct)).Token);
-        var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        // JSON bodies are buffered inside the send so HttpClient.Timeout covers the whole response.
+        var response = await http.SendAsync(request,
+            stream ? HttpCompletionOption.ResponseHeadersRead : HttpCompletionOption.ResponseContentRead, ct);
         if (!response.IsSuccessStatusCode && !(allowRedirect && response.StatusCode == HttpStatusCode.Found) &&
             !(allowGone && response.StatusCode == HttpStatusCode.Gone))
         {
