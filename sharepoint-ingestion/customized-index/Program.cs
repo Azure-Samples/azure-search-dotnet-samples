@@ -78,10 +78,10 @@ static async Task RunAsync(Stack<(string Name, Func<CancellationToken, Task<Resp
     if (app == federation)
         throw new ArgumentException("The ingestion application and Search managed identity must have different client IDs.");
 
-    Uri endpoint = HttpsSetting("AZURE_SEARCH_ENDPOINT", ".search.windows.net");
-    Uri site = HttpsSetting("SHAREPOINT_SITE_URL", ".sharepoint.com", allowPath: true);
-    Uri models = HttpsSetting("AZURE_FOUNDRY_ENDPOINT", ".services.ai.azure.com");
-    Uri extraction = HttpsSetting("AZURE_FOUNDRY_EXTRACTION_ENDPOINT", ".services.ai.azure.com");
+    Uri endpoint = HttpsSetting("AZURE_SEARCH_ENDPOINT", [".search.windows.net"]);
+    Uri site = HttpsSetting("SHAREPOINT_SITE_URL", [".sharepoint.com"], allowPath: true);
+    Uri models = HttpsSetting("AZURE_FOUNDRY_ENDPOINT", [".services.ai.azure.com"]);
+    Uri extraction = HttpsSetting("AZURE_FOUNDRY_EXTRACTION_ENDPOINT", [".cognitiveservices.azure.com", ".services.ai.azure.com"]);
     string embedding = Required("AZURE_FOUNDRY_EMBEDDING_DEPLOYMENT");
     string chat = Required("AZURE_FOUNDRY_CHAT_DEPLOYMENT");
     string query = Required("QUERY");
@@ -269,12 +269,12 @@ static string Required(string name)
 static Guid GuidSetting(string name) => Guid.TryParse(Required(name), out Guid id) && id != Guid.Empty
     ? id : throw new ArgumentException($"{name} must be a nonempty GUID.");
 
-static Uri HttpsSetting(string name, string suffix, bool allowPath = false)
+static Uri HttpsSetting(string name, string[] suffixes, bool allowPath = false)
 {
     if (!Uri.TryCreate(Required(name), UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||
         !uri.IsDefaultPort || uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0 ||
         (!allowPath && uri.AbsolutePath != "/") || uri.AbsoluteUri.Contains(';') ||
-        !uri.Host.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+        !suffixes.Any(suffix => uri.Host.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)))
         throw new ArgumentException($"{name} must be a valid HTTPS URL for the configured service.");
     return uri;
 }
