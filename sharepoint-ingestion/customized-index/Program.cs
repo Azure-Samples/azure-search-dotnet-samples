@@ -262,7 +262,7 @@ static async Task<string> GetUserTokenAsync(TokenCredential credential, Guid ten
 static string Required(string name)
 {
     string? value = Environment.GetEnvironmentVariable(name)?.Trim();
-    return string.IsNullOrWhiteSpace(value) || value.Contains('<') || value.Contains('>') || value == "REPLACE_WITH_YOUR_QUERY"
+    return string.IsNullOrWhiteSpace(value) || (name != "QUERY" && (value.Contains('<') || value.Contains('>'))) || value == "REPLACE_WITH_YOUR_QUERY"
         ? throw new ArgumentException($"Set {name} before running the sample.") : value;
 }
 
