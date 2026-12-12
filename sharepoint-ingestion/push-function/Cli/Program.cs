@@ -103,7 +103,8 @@ try
             Console.WriteLine("Retrieval reported a warning; review Search diagnostics.");
         string answer = string.Join(Environment.NewLine, result.Response.SelectMany(message => message.Content)
             .OfType<KnowledgeBaseMessageTextContent>().Select(part => part.Text));
-        if (string.IsNullOrWhiteSpace(answer) || result.References.Count == 0)
+        if (string.IsNullOrWhiteSpace(answer) || !result.References.Any(reference =>
+            answer.Contains($"[ref_id:{reference.Id}]", StringComparison.Ordinal)))
             throw new InvalidOperationException("No cited answer. Check ingestion, permissions, policy access, and QUERY.");
         Console.WriteLine(answer);
         foreach (var reference in result.References)

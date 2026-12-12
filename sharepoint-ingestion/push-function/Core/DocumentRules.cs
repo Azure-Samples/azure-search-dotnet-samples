@@ -70,19 +70,18 @@ public static class DocumentRules
             if (TokenCount(paragraph) > MaxChunkTokens)
             {
                 if (current.Length > 0) { chunks.Add(current); current = ""; }
-                string remaining = paragraph;
-                while (remaining.Length > 0)
+                for (int start = 0; start < paragraph.Length;)
                 {
-                    int end = Math.Min(remaining.Length, MaxChunkTokens);
+                    int end = Math.Min(paragraph.Length - start, MaxChunkTokens);
                     while (true)
                     {
-                        if (end < remaining.Length && char.IsHighSurrogate(remaining[end - 1]) && char.IsLowSurrogate(remaining[end]))
+                        if (start + end < paragraph.Length && char.IsHighSurrogate(paragraph[start + end - 1]) && char.IsLowSurrogate(paragraph[start + end]))
                             end--;
-                        if (end > 0 && TokenCount(remaining[..end]) <= MaxChunkTokens) break;
+                        if (end > 0 && TokenCount(paragraph.Substring(start, end)) <= MaxChunkTokens) break;
                         end = Math.Max(1, end / 2);
                     }
-                    chunks.Add(remaining[..end]);
-                    remaining = remaining[end..];
+                    chunks.Add(paragraph.Substring(start, end));
+                    start += end;
                 }
                 continue;
             }
