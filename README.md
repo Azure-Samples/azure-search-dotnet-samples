@@ -13,6 +13,7 @@ This repository contains C# code samples used in Azure AI Search documentation. 
 | embedding-model-migration | [Tutorial: Embedding model migration](embedding-model-migration/README.md) | Creates a strict baseline backup/restore, supports additive in-place migration, and supports regeneration/restore to a new target index. |
 | tutorial-ai-enrichment | [C# Tutorial: Use skillsets to generate searchable content](https://learn.microsoft.com/azure/search/cognitive-search-tutorial-blob-dotnet) | Creates an AI enrichment pipeline consisting of an index, indexer, data source, and skillset. The skillset calls Azure AI Services image analysis and OCR, and natural language processing, extract information and structure from heterogeneous blob content, making it searchable in Azure AI Search. |
 | image-serving-example | [Surface document-embedded images in agentic retrieval (preview)](https://learn.microsoft.com/azure/search/agentic-retrieval-how-to-image-serving) | Runs managed ingestion, compares retrieval with image serving disabled and enabled, and independently queries and downloads an indexed image asset from Azure Blob Storage. |
+| sharepoint-ingestion/push-function | [SharePoint push Function (fallback only)](sharepoint-ingestion/push-function/README.md) | Demonstrates a customer-managed path that pushes supported documents across a site's libraries and subfolders, preserving direct and inherited grants, when built-in SharePoint ingestion isn't suitable. |
 
 ## More resources
 
