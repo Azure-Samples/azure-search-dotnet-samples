@@ -190,7 +190,7 @@ static async Task<bool> WaitForIngestionAsync(SearchIndexClient indexes, string 
                 Console.Error.WriteLine($"Synchronization error: {error.Name ?? "unnamed"} (status {error.StatusCode?.ToString() ?? "unknown"}).");
             return true;
         }
-        if (completed is not null && completed.EndTime != default)
+        if (current is null && completed is not null && completed.EndTime != default)
             return completed.ItemsUpdatesFailed > 0;
         Console.WriteLine($"Ingestion: {status.SynchronizationStatus}.");
         await Task.Delay(TimeSpan.FromSeconds(15), cancellationToken);
