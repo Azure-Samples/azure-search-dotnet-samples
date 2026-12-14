@@ -1,0 +1,10 @@
+{
+  "version": "2.0",
+  "functionTimeout": "-1",
+  "logging": {
+    "logLevel": {
+      "Azure.Core": "None",
+      "System.Net.Http.HttpClient": "None"
+    }
+  }
+}

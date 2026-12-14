@@ -1,0 +1,4 @@
+local.settings.json
+.env
+*.user
+obj/
